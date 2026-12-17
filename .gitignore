@@ -6,3 +6,6 @@ __pycache__/
 .agents/
 .codex/
 previous_example/
+.venv/
+.matplotlib/
+charts/

@@ -35,7 +35,8 @@ SHA-256 `data/iris.data` (проверяется загрузчиком):
 ## Запуск
 
 Нужен Python 3.8 или новее со стандартным модулем `sqlite3`.
-Установка библиотек и доступ к сети при запуске не нужны.
+Для создания базы и текстовой демонстрации установка библиотек и доступ
+к сети не нужны. Для графиков дополнительно требуется Matplotlib.
 
 ```bash
 python3 run_demo.py
@@ -70,6 +71,9 @@ sqlite3 -header -column iris.sqlite3 < 02_demo_queries.sql
 | `create_database.py` | Импорт реальных строк из `iris.data` с параметрами SQL |
 | `02_demo_queries.sql` | Отдельный файл демонстрации основных операций |
 | `run_demo.py` | Запуск демонстрации и вывод результатов |
+| `plot_queries.py` | Построение графиков по SQL, включая свои запросы |
+| `queries/*.sql` | Четыре готовых запроса для графиков |
+| `requirements.txt` | Зависимость для построения графиков |
 | `iris.sqlite3` | Готовая база SQLite |
 | `data/iris.zip` | Скачанный оригинальный архив UCI |
 | `data/iris.data` | 150 исходных строк, CSV без заголовка |
@@ -102,3 +106,93 @@ sqlite3 -header -column iris.sqlite3 < 02_demo_queries.sql
 | Iris-setosa | 50 | 1.464 |
 | Iris-versicolor | 50 | 4.260 |
 | Iris-virginica | 50 | 5.552 |
+
+## Создание базы отдельным скриптом
+
+`create_database.py` создаёт файл SQLite, выполняет схему из
+`01_create_database.sql` и загружает 150 реальных записей из `data/iris.data`.
+По умолчанию создаёт `iris.sqlite3` рядом со скриптом:
+
+```bash
+python3 create_database.py
+```
+
+Готовая база уже включена в проект, поэтому команда сообщит, что файл существует.
+Для создания ещё одной базы укажите новое имя (удалять готовую базу не нужно):
+
+```bash
+python3 create_database.py --output iris_new.sqlite3
+```
+
+## Графики из SQL-запросов
+
+Установите зависимость в виртуальное окружение:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Постройте все готовые графики:
+
+```bash
+.venv/bin/python plot_queries.py
+```
+
+Если Matplotlib уже установлен для системного Python, достаточно
+`python3 plot_queries.py`. Скрипт работает без окна и графического интерфейса.
+
+В папке `charts/` появятся четыре PNG и общий обзор `overview.png`.
+Для каждого отдельного графика сохраняются также CSV с результатом запроса
+и SQL, по которому он построен. Повторный запуск обновляет файлы с теми же
+именами. Результаты и виртуальное окружение исключены из Git через `.gitignore`.
+
+| SQL-файл | Тип | Что показывает |
+| --- | --- | --- |
+| `queries/species_count.sql` | Столбцы | Число растений каждого вида |
+| `queries/mean_petal_length.sql` | Столбцы | Среднюю длину лепестка по видам |
+| `queries/petal_scatter.sql` | Точки | Длину и ширину лепестка с цветом по видам |
+| `queries/sepal_histogram.sql` | Гистограмма | Распределение длины чашелистика |
+
+Можно выбрать другую базу и папку результатов:
+
+```bash
+python3 plot_queries.py --database iris_new.sqlite3 --output-dir charts_new
+```
+
+### Собственный SQL-запрос
+
+Создайте файл `my_query.sql`, например:
+
+```sql
+SELECT s.name AS species, MAX(f.sepal_length_cm) AS max_length_cm
+FROM flowers AS f
+JOIN species AS s ON s.id = f.species_id
+GROUP BY s.id, s.name
+ORDER BY s.name;
+```
+
+Передайте файл, тип графика и имена столбцов результата:
+
+```bash
+python3 plot_queries.py --query-file my_query.sql --kind bar \
+  --x species --y max_length_cm \
+  --title "Максимальная длина чашелистика" \
+  --xlabel "Вид ириса" --ylabel "Длина, см"
+```
+
+Доступны `bar` (столбцы), `scatter` (точки), `line` (линия) и `hist`
+(гистограмма). Для `hist` нужен только `--x`; число интервалов задаётся
+через `--bins`. Для точек и линий можно указать `--group` — столбец,
+по которому строки делятся на серии разных цветов:
+
+```bash
+python3 plot_queries.py --query-file queries/petal_scatter.sql \
+  --kind scatter --x petal_length_cm --y petal_width_cm --group species
+```
+
+SQL-файл должен содержать один запрос, возвращающий непустую таблицу
+с уникальными именами столбцов. Числовые оси не должны содержать NULL;
+для столбчатой диаграммы категории x должны быть уникальны.
+Для линии порядок точек определяется запросом — используйте `ORDER BY`.
+База открывается только для чтения; запросы изменения данных отклоняются.
